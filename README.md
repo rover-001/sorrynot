@@ -40,6 +40,20 @@ docker run --rm ghcr.io/rover-001/sorrynot demo
 | `model-proven` | TypeScript, Python, Go | Theorem about a hand-written Lean model, plus differential tests |
 | `tested` | Anything else | Property tests only |
 
+## Real-world results (raw, failures included)
+
+Measured on live repos (`anarc`, `threadloom`, `checkmate`) and the 5 Phase 0 spikes. Full table and raw failure logs in [`docs/benchmarks.md`](./docs/benchmarks.md).
+
+| Target | Scan (`pub fn`) | Extraction / Proof | Result |
+|---|---:|---|---|
+| Phase 0 spikes (5 crates) | 13 / 13 pure | 0.36–0.68s extract, **2.93s** warm `lake build` | **5 / 5 proven**, 0 `sorry`, standard axioms only |
+| `anarc` (`crates/`) | 99 / 124 pure (79.8%)* | `anarc-telemetry` whole crate | **OOM (`SIGKILL`) at 71.65s** (has `reqwest`/`rustls`) |
+| `anarc` `png_dimensions` (verbatim, 8 lines) | pure | Aeneas (`interp/Interp.ml:684`) | **FAIL** on `bool::then_some` + 4 stdlib axioms |
+| `threadloom` (8 crates) | 201 / 230 pure (87.4%)* | `wasm-bindgen`/`web-sys` crates | Pure core isolation needed |
+| `checkmate` (JS/Node) | 0 Rust | Out of Rust v1 scope | `tested` level only |
+
+\* `sorrynot scan` is currently syntactic per-function (not transitive across callees).
+
 ## Repository layout
 
 - `crates/` — Rust workspace (`cli`, `core`, `extract`, `lean`, `gate`, `lang`, `bench`, `build`)

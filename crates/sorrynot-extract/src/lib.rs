@@ -58,16 +58,17 @@ pub struct ToolchainInfo {
 }
 
 /// Locate a tool binary in `<root>/.tools/aeneas/<name>` or `PATH`.
+/// Returns an absolute/canonical path so it stays valid when invoked with a different `current_dir`.
 pub fn find_tool(name: &str, workspace_root: Option<&Path>) -> Option<PathBuf> {
     if let Some(root) = workspace_root {
         let local = root.join(".tools").join("aeneas").join(name);
         if local.is_file() {
-            return Some(local);
+            return std::fs::canonicalize(&local).ok().or(Some(local));
         }
     }
     let cwd_local = PathBuf::from(".tools").join("aeneas").join(name);
     if cwd_local.is_file() {
-        return Some(cwd_local);
+        return std::fs::canonicalize(&cwd_local).ok().or(Some(cwd_local));
     }
     which_in_path(name)
 }
@@ -182,10 +183,19 @@ pub fn extract_crate(
         source,
     })?;
     if !aeneas_out.status.success() {
+        let stderr = String::from_utf8_lossy(&aeneas_out.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&aeneas_out.stdout).trim().to_string();
+        let detail = if stderr.is_empty() {
+            stdout
+        } else if stdout.is_empty() {
+            stderr
+        } else {
+            format!("{stderr}\n{stdout}")
+        };
         return Err(ExtractError::CommandFailed {
             cmd: format!("{} -backend lean", aeneas.display()),
             status: aeneas_out.status.to_string(),
-            stderr: String::from_utf8_lossy(&aeneas_out.stderr).trim().to_string(),
+            stderr: detail,
         });
     }
 

@@ -10,6 +10,10 @@ members = [
     "crates/sorrynot-bench",
     "crates/sorrynot-build",
 ]
+exclude = [
+    "spike/*",
+    "examples/rust-binary-search/*",
+]
 
 [workspace.package]
 version = "0.1.0"
