@@ -1,0 +1,27 @@
+{
+  "description": "sorrynot anti-cheat hooks: protect sorrynot.lock and remind agents to re-run sorrynot check after editing proof targets",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json, os, sys; data = json.load(sys.stdin); ti = data.get('tool_input', {}); path = ti.get('file_path') or ti.get('path') or ''; sys.exit(2 if os.path.basename(path) == 'sorrynot.lock' else 0)\" || (echo 'Blocked: agents must not edit sorrynot.lock. Ask the user to approve spec changes and update the lock.' >&2; exit 2)"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json, sys; data = json.load(sys.stdin); ti = data.get('tool_input', {}); path = ti.get('file_path') or ti.get('path') or ''; print('Reminder: run `sorrynot check --json` before claiming proven after modifying ' + path) if path.endswith(('.lean', '.rs')) else None\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "sorrynot",
+  "version": "0.1.0",
+  "description": "Kernel-checked Lean 4 proofs about existing Rust code, with an anti-cheat gate your agent cannot talk its way past.",
+  "author": {
+    "name": "rover-001",
+    "url": "https://github.com/rover-001"
+  },
+  "repository": "https://github.com/rover-001/sorrynot",
+  "license": "MIT",
+  "keywords": [
+    "lean4",
+    "formal-verification",
+    "rust",
+    "aeneas",
+    "charon",
+    "ai-agents",
+    "theorem-proving",
+    "anti-cheat-gate"
+  ],
+  "skills": "./skills/",
+  "commands": "./commands/",
+  "hooks": "./hooks/hooks.json"
+}
