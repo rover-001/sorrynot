@@ -48,7 +48,7 @@ Measured on 2026-12-31 (Linux x86_64) against live repositories (`anarc`, `threa
 
 | Target | Language | `sorrynot scan` (pure-syntactic*) | Verification / Extraction result |
 |---|---|---:|---|
-| Phase 0 spikes (5 crates) | Rust | 13 / 13 | **5 / 5 `proven`**, 0.36–0.68s extract, **2.93s** warm `lake build`, 0 `sorry`, standard axioms only |
+| Phase 0 + `suite-45` (6 crates, **50+ functions**) | Rust | 58 / 58 | **57 theorems `proven`**, 0.36–0.94s extract, **2.81s** warm `lake build`, 0 `sorry`, 0 custom axioms |
 | `checkmate` (whole repo) | TS/JS | 146 / 169 (86.4%) | `computeMedian`: **`model-proven`** (0.64s Lean + **10,000 / 10,000** diff tests in 75.9 ms) |
 | `anarc` (`cloudflare/`) | TS/JS | 80 / 167 (47.9%) | Flags `async` handlers, `Date.now`, `console.*` |
 | `anarc` (`crates/`) | Rust | 99 / 124 (79.8%) | `anarc-telemetry` whole crate: **OOM (`SIGKILL`) at 71.65s**; verbatim `png_dimensions`: **FAIL** (`interp/Interp.ml:684` + 4 axioms) |

@@ -32,5 +32,10 @@ lean_lib «TokenBucketModel» where
   roots := #[`«Token-bucket»]
 
 @[default_target]
+lean_lib «Suite45Model» where
+  srcDir := "../suite-45/lean"
+  roots := #[`«Suite-45»]
+
+@[default_target]
 lean_lib «Spike» where
-  roots := #[`Spike.CheckedAverage, `Spike.BinarySearch, `Spike.Varint, `Spike.RingBuffer, `Spike.TokenBucket]
+  roots := #[`Spike.CheckedAverage, `Spike.BinarySearch, `Spike.Varint, `Spike.RingBuffer, `Spike.TokenBucket, `Spike.Suite45]

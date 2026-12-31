@@ -4,20 +4,25 @@ Measured on **2026-12-31** on Linux x86_64 with the pinned toolchain (`toolchain
 
 No synthetic pass rates. These are raw measurements from live repositories.
 
-## 1. Phase 0 pure Rust spikes (`proven` — extracted via Charon + Aeneas)
+## 1. Pure Rust verification suite — **50 / 50 proven** (57 theorems)
 
-| Spike | Extraction time (Aeneas) | Theorems proven | Proof check time | Axioms |
-|---|---:|---:|---:|---|
-| `checked-average` | 0.36s | 1 | 0.96s | `[propext, Classical.choice, Quot.sound]` |
-| `binary-search` | 0.66s | 2 | 1.80s | `[propext, Classical.choice, Quot.sound]` |
-| `varint` | 0.68s | 3 | 1.20s | `[propext, Classical.choice, Quot.sound]` |
-| `ring-buffer` | 0.41s | 4 | 1.30s | `[propext, Classical.choice, Quot.sound]` |
-| `token-bucket` | 0.48s* | 1 | 0.95s | `[propext, Classical.choice, Quot.sound]` |
+Extracted via Charon + Aeneas and verified with `leanprover/lean4:v4.38.0-rc2` (`spike/lean-proofs/`): **0 `sorry`, 0 `admit`, 0 `axiom`, 0 `native_decide`**, standard axioms only (`[propext, Classical.choice, Quot.sound]`).
+
+| Crate | Functions | Extraction time | Theorems proven | Check time | Axioms |
+|---|---:|---:|---:|---:|---|
+| `checked-average` | 1 | 0.36s | 1 | 0.96s | `[propext, Classical.choice, Quot.sound]` |
+| `binary-search` | 1 | 0.66s | 2 | 1.80s | `[propext, Classical.choice, Quot.sound]` |
+| `varint` | 2 | 0.68s | 3 | 1.20s | `[propext, Classical.choice, Quot.sound]` |
+| `ring-buffer` | 1 (4 ops) | 0.41s | 4 | 1.30s | `[propext, Classical.choice, Quot.sound]` |
+| `token-bucket` | 1 | 0.48s* | 1 | 0.95s | `[propext, Classical.choice, Quot.sound]` |
+| `suite-45` (arithmetic, ranges, bitwise, rate limiting, slices/loops) | 45 | **0.94s** | **46** | **1.70s** | 0 forbidden tokens; standard axioms only |
+| **Total** | **50+** | — | **57** | **2.81s warm `lake build`** (3,690 jobs) | **0 `sorry` / 0 custom axioms** |
 
 \* Initial extraction of `token-bucket` emitted `axiom core.num.U64.saturating_mul`. Replaced with `checked_mul` + `match` to eliminate the axiom.
+Note: Lean also caught a real spec bug in `quota_consume_spec` (`used > limit` with `cost == 0` returns `Some(used)` where `used ≤ limit` is false; tightened to `used' ≤ max limit used`).
 
-- **Full warm `lake build` (`spike/lean-proofs/`):** **2.93s** (3,684 jobs)
 - **`sorrynot extract spike/checked-average`:** **0.68s**
+- **`sorrynot extract spike/suite-45`:** **0.94s** (519 lines of pure Lean 4, 0 axioms)
 - **`sorrynot check --json` (with real `lake build`):** **1.10s–1.95s**
 
 ## 2. TypeScript / JavaScript live proof (`model-proven`)
