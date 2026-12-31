@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "frozen": true,
+  "matrix": {
+    "total_tasks": 48,
+    "dev_tasks": 36,
+    "held_out_tasks": 12,
+    "pilot_tasks": 4,
+    "arms": [
+      "baseline",
+      "baseline_proptest",
+      "rules_only",
+      "rules_gate"
+    ],
+    "runs_per_task_arm": 3,
+    "total_runs": 576
+  },
+  "targets": {
+    "escaped_bugs_ratio_vs_proptest_lt": 0.5,
+    "false_proven_eq": 0,
+    "proven_rate_gte": 0.6,
+    "mutants_killed_gte": 0.9,
+    "warm_gate_seconds_lt": 60
+  }
+}

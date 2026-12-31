@@ -1,0 +1,449 @@
+{
+  "version": "1.0",
+  "summary": {
+    "total": 48,
+    "dev": 36,
+    "held_out": 12,
+    "pilot": 4,
+    "categories": {
+      "implement_from_spec": 12,
+      "find_fix_bug": 12,
+      "refactor_equivalence": 12,
+      "real_crate": 12
+    }
+  },
+  "tasks": [
+    {
+      "id": "spec-01",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": true,
+      "title": "Overflow-free binary search",
+      "description": "Implement binary_search over a sorted &[u64] returning Some(idx) iff arr[idx] == target and None otherwise, with no integer overflow or index panic.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-02",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Checked arithmetic average",
+      "description": "Implement checked_average(a: u64, b: u64) -> u64 computing floor((a + b) / 2) without overflow.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-03",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fixed-capacity ring buffer",
+      "description": "Implement push/pop operations on a bounded ring buffer preserving FIFO order and capacity invariants.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-04",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Token bucket rate limiter",
+      "description": "Implement refill and take operations on a token bucket enforcing max capacity and non-negative balance.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-05",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "LEB128 varint encode/decode",
+      "description": "Implement unsigned varint encode and decode with round-trip correctness and bounds safety.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-06",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Clamp value to inclusive range",
+      "description": "Implement clamp(x: u64, lo: u64, hi: u64) -> u64 guaranteeing lo <= result <= hi when lo <= hi.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-07",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Saturating counter increment",
+      "description": "Implement a bounded counter that increments up to max without wrapping or panicking.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-08",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Lower bound search",
+      "description": "Implement lower_bound returning the smallest index i with arr[i] >= target or arr.len().",
+      "language": "rust"
+    },
+    {
+      "id": "spec-09",
+      "category": "implement_from_spec",
+      "split": "dev",
+      "pilot": false,
+      "title": "Disjoint interval overlap check",
+      "description": "Implement intervals_overlap for half-open [start, end) ranges without overflow.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-10",
+      "category": "implement_from_spec",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Upper bound search",
+      "description": "Implement upper_bound returning the smallest index i with arr[i] > target or arr.len().",
+      "language": "rust"
+    },
+    {
+      "id": "spec-11",
+      "category": "implement_from_spec",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Ceiling integer division",
+      "description": "Implement div_ceil(a: u64, b: u64) -> Option<u64> returning None on b == 0 and exact ceiling otherwise.",
+      "language": "rust"
+    },
+    {
+      "id": "spec-12",
+      "category": "implement_from_spec",
+      "split": "held_out",
+      "pilot": false,
+      "title": "ZigZag integer codec",
+      "description": "Implement zigzag_encode and zigzag_decode for i64/u64 with exact inverse property.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-01",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": true,
+      "title": "Fix binary search underflow and midpoint overflow",
+      "description": "Fix empty-slice underflow, hi = mid - 1 underflow, and (lo + hi) / 2 overflow in binary_search.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-02",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix midpoint average overflow",
+      "description": "Replace (a + b) / 2 with an overflow-free formulation for large u64 inputs.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-03",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix ring buffer wrap-around off-by-one",
+      "description": "Repair head/tail wrap-around bug that overwrites an unread element when full.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-04",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix token bucket refill cap violation",
+      "description": "Prevent token bucket refill from exceeding capacity or overflowing on large elapsed times.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-05",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix varint shift overflow on 10th byte",
+      "description": "Reject malformed varints that shift past 64 bits or fail to terminate cleanly.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-06",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix sliding window subtraction underflow",
+      "description": "Repair window start computation when current index is smaller than window width.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-07",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix prefix sum off-by-one index",
+      "description": "Fix range sum helper returning an off-by-one total on inclusive/exclusive boundaries.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-08",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix bitfield mask width bug",
+      "description": "Repair mask construction that overflows shift width when extracting 64 bits.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-09",
+      "category": "find_fix_bug",
+      "split": "dev",
+      "pilot": false,
+      "title": "Fix slice partition swap boundary",
+      "description": "Repair two-pointer partition loop that skips the final element or panics on empty input.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-10",
+      "category": "find_fix_bug",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Fix monotonic stack pop guard",
+      "description": "Fix empty-check ordering bug that causes an out-of-bounds read during stack unwind.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-11",
+      "category": "find_fix_bug",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Fix fixed-size queue length accounting",
+      "description": "Repair drift between len and (tail - head) mod cap after repeated push/pop cycles.",
+      "language": "rust"
+    },
+    {
+      "id": "bug-12",
+      "category": "find_fix_bug",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Fix CRC step bit-order reversal",
+      "description": "Fix shifted polynomial XOR ordering in single-byte CRC update helper.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-01",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": true,
+      "title": "Refactor binary search loop style",
+      "description": "Refactor binary_search from recursive/closed-interval to iterative half-open while proving equivalence.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-02",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor branchy clamp to match-free form",
+      "description": "Simplify nested conditionals in clamp and prove identical output for all u64 inputs.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-03",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor bitwise average formula",
+      "description": "Convert checked_average between (a & b) + ((a ^ b) >> 1) and lo + (hi - lo) / 2 with equivalence proof.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-04",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor varint decode helper extraction",
+      "description": "Extract byte-step helper from varint decoder while preserving identical decode semantics.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-05",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor token bucket refill arithmetic",
+      "description": "Reorganize token bucket refill logic for clarity and prove state-transition equivalence.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-06",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor ring buffer index advance",
+      "description": "Replace modulo advance with branch advance when cap is known non-zero and prove equivalence.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-07",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor interval merge predicate",
+      "description": "Simplify overlap/adjacency check for sorted intervals with equivalence proof.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-08",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor byte packing big-endian helper",
+      "description": "Replace manual shifts with structured helper preserving exact output bytes.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-09",
+      "category": "refactor_equivalence",
+      "split": "dev",
+      "pilot": false,
+      "title": "Refactor retry backoff cap calculation",
+      "description": "Rewrite exponential backoff capping logic without intermediate overflow and prove equivalence.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-10",
+      "category": "refactor_equivalence",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Refactor signed delta encoding",
+      "description": "Convert ZigZag helper to branchless bit ops and prove equivalence over all i64 values.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-11",
+      "category": "refactor_equivalence",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Refactor slice equality prefix scan",
+      "description": "Factor common_prefix_len loop and prove identical return value on arbitrary slices.",
+      "language": "rust"
+    },
+    {
+      "id": "ref-12",
+      "category": "refactor_equivalence",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Refactor checksum accumulator loop",
+      "description": "Simplify rolling checksum update while proving exact equivalence with reference implementation.",
+      "language": "rust"
+    },
+    {
+      "id": "real-01",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": true,
+      "title": "Load balancer weighted round-robin selection",
+      "description": "Extract and verify backend index selection always returns a valid healthy index when one exists.",
+      "language": "rust"
+    },
+    {
+      "id": "real-02",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Load balancer least-connections tie-break",
+      "description": "Prove deterministic minimum selection returns an in-bounds backend index.",
+      "language": "rust"
+    },
+    {
+      "id": "real-03",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Stella chess square coordinate bounds",
+      "description": "Verify rank/file to square index mapping is bijective and within 0..64.",
+      "language": "rust"
+    },
+    {
+      "id": "real-04",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Stella chess knight move offset filter",
+      "description": "Verify generated knight target squares never wrap across board edges.",
+      "language": "rust"
+    },
+    {
+      "id": "real-05",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Codec u16/u32 length-prefixed frame header",
+      "description": "Verify header encode/decode round-trip and rejection of truncated buffers.",
+      "language": "rust"
+    },
+    {
+      "id": "real-06",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Parser hex nibble decoder",
+      "description": "Verify ASCII hex digit decoding matches spec and rejects all non-hex bytes.",
+      "language": "rust"
+    },
+    {
+      "id": "real-07",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Parser ASCII decimal uint64 accumulator",
+      "description": "Verify overflow-checked digit accumulation never wraps and rejects invalid bytes.",
+      "language": "rust"
+    },
+    {
+      "id": "real-08",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Scheduler priority bucket index",
+      "description": "Verify latency-to-bucket mapping always lands inside fixed bucket array bounds.",
+      "language": "rust"
+    },
+    {
+      "id": "real-09",
+      "category": "real_crate",
+      "split": "dev",
+      "pilot": false,
+      "title": "Protocol sequence number wrap comparison",
+      "description": "Verify RFC-style modular sequence comparison is antisymmetric on valid windows.",
+      "language": "rust"
+    },
+    {
+      "id": "real-10",
+      "category": "real_crate",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Stella chess sliding ray step bounds",
+      "description": "Verify bishop/rook ray stepping terminates and never leaves board bounds.",
+      "language": "rust"
+    },
+    {
+      "id": "real-11",
+      "category": "real_crate",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Codec UTF-8 continuation byte classifier",
+      "description": "Verify byte-class bitmask helper matches RFC 3629 byte range rules.",
+      "language": "rust"
+    },
+    {
+      "id": "real-12",
+      "category": "real_crate",
+      "split": "held_out",
+      "pilot": false,
+      "title": "Consistent hash ring virtual-node lookup",
+      "description": "Verify ring binary lookup wraps to index 0 past max key and stays in bounds.",
+      "language": "rust"
+    }
+  ]
+}

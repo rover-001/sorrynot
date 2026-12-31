@@ -1,0 +1,14 @@
+[project]
+name = "sorrynot-example-binary-search"
+language = "rust"
+crate_root = "."
+
+[verify]
+entry_points = ["binary_search"]
+level = "proven"
+
+[gate]
+forbid_sorry = true
+forbid_axiom = true
+forbid_native_decide = true
+check_model_hash = true
