@@ -4,7 +4,7 @@ Measured on **2026-12-31** on Linux x86_64 with the pinned toolchain (`toolchain
 
 No synthetic pass rates. These are raw measurements from live repositories.
 
-## 1. Phase 0 pure Rust spikes (verified end to end)
+## 1. Phase 0 pure Rust spikes (`proven` — extracted via Charon + Aeneas)
 
 | Spike | Extraction time (Aeneas) | Theorems proven | Proof check time | Axioms |
 |---|---:|---:|---:|---|
@@ -20,13 +20,22 @@ No synthetic pass rates. These are raw measurements from live repositories.
 - **`sorrynot extract spike/checked-average`:** **0.68s**
 - **`sorrynot check --json` (with real `lake build`):** **1.10s–1.95s**
 
-## 2. Live project scan benchmarks
+## 2. TypeScript / JavaScript live proof (`model-proven`)
 
-`sorrynot scan` is a fast syntactic per-function classifier (not yet transitive call-graph purity analysis).
+| Target | Proof module | Lean kernel time | Differential tests | Level |
+|---|---|---:|---|---|
+| `checkmate/benchmarks/stats.mjs::computeMedian` | `benchmarks/real-projects/checkmate-stats/CheckmateMedian.lean` | **0.64s** (4 theorems, 0 `sorry`, standard axioms only) | **10,000 / 10,000** + 5 edge cases in **75.9 ms** (`diff-test.mjs`) | **`model-proven`** |
 
-| Project | Crate / path | Language | `pub fn`s | Pure-syntactic | Impure | Notes |
+`model-proven` means Lean checked theorems about a hand-written model (`computeMedian2` over `Int`, exact `2 * median` without floats) and differential property tests confirmed agreement with the real JS function. It is strictly weaker than `proven` (no automated extraction from JS/TS).
+
+## 3. Live project scan benchmarks (`sorrynot scan`)
+
+`sorrynot scan` supports both Rust (`RustAdapter`) and TypeScript/JavaScript (`TypeScriptAdapter`). It is a fast syntactic per-function classifier (not yet transitive call-graph purity analysis).
+
+| Project | Crate / path | Language | Functions | Pure-syntactic | Impure | Notes |
 |---|---|---|---:|---:|---:|---|
-| **anarc** | `crates/` (`anarc-agent-client`, `anarc-telemetry`) | Rust | 124 | 99 (79.8%) | 25 | Flags `std::process`, `std::env`, `std::thread`, `std::fs`, `std::io`, `f32`, `Mutex`, `println!`/`eprintln!`. Thin wrappers like `run_mcp_loop` are false positives until transitive call-graph analysis is added. |
+| **anarc** | `crates/` (`anarc-agent-client`, `anarc-telemetry`) | Rust | 124 | 99 (79.8%) | 25 | Flags `std::process`, `std::env`, `std::thread`, `std::fs`, `std::io`, `f32`, `Mutex`, `println!`/`eprintln!`. |
+| **anarc** | `cloudflare/` | TS/JS | 167 | 80 (47.9%) | 87 | Flags `async` route handlers, `Date.now`, `console.*`. |
 | **threadloom** | `crates/distaff` | Rust | 22 | 10 (45.5%) | 12 | CLI/build tooling |
 | **threadloom** | `crates/threadloom-core` | Rust | 57 | 51 (89.5%) | 6 | Depends on `serde`, `serde_json`, `wasm-bindgen`, `web-sys` |
 | **threadloom** | `crates/threadloom-scheduler` | Rust | 7 | 5 (71.4%) | 2 | Depends on `threadloom-core`, `loom` |
@@ -36,26 +45,21 @@ No synthetic pass rates. These are raw measurements from live repositories.
 | **threadloom** | `crates/threadloom-ui` | Rust | 96 | 95 (99.0%) | 1 | UI layer |
 | **threadloom** | `crates/threadloom` | Rust | 6 | 6 (100.0%) | 0 | Top-level crate |
 | **threadloom total** | 8 crates | Rust | **230** | **201 (87.4%)** | **29** | |
-| **checkmate** | `rover-001/checkmate` | JS/Node | 0 Rust | — | — | Not Rust: `sorrynot` honestly reports `tested` level only (out of Rust v1 scope). |
+| **checkmate** | `rover-001/checkmate` (whole repo) | TS/JS | **169** | **146 (86.4%)** | **23** | `computeMedian` verified as `model-proven` above. |
 
-## 3. Real-world extraction attempts (raw failures included)
+**Total scanned across live repos: 690 functions** (354 Rust, 336 TS/JS).
+
+## 4. Real-world Rust extraction attempts (raw failures included)
 
 | Target | Result | Time | Exact failure / finding |
 |---|---|---:|---|
 | `anarc/crates/anarc-telemetry` (whole crate, w/ `reqwest` + `rustls` + `uuid` + `serde_json`) | **FAIL (OOM)** | 71.65s | Charon succeeded; `aeneas -backend lean` hit `SIGKILL` (signal 9). Whole crates with heavy I/O deps cannot be extracted as-is — pure logic must be isolated first. |
 | `anarc` verbatim `png_dimensions` (8 lines, `benchmarks/real-projects/anarc-png-dimensions/`) | **FAIL (Aeneas)** | 0.58s | `[Error] Could not match the contexts` (`interp/Interp.ml:684`) on `bool::then_some`. Partial output also emitted 4 unmodeled stdlib axioms: `core.bool.Bool.then_some`, `core.option.Option.Insts.CoreOpsTry_traitTry.branch`, `core.result.Result.ok`, `core.slice.Slice.starts_with`. |
 
-## 4. What actually works vs. what still needs work
+## 5. Known gaps exposed by testing on live repos
 
-**Works right now:**
-- Full `Rust → Charon → Aeneas → Lean 4 → kernel` pipeline on isolated, pure, safe Rust (5/5 spikes proven, 0 `sorry`, 0 extra axioms).
-- `sorrynot extract` (0.68s on `checked-average`).
-- `sorrynot check --json` with real `lake build` (1.1s–1.95s warm), axiom audit, spec lock hash check, vacuity check, coverage check, status-level check.
-- `sorrynot scan` across large real Rust workspaces (`anarc`, `threadloom`).
-
-**Known gaps exposed by testing on live repos:**
 1. **`sorrynot scan` is syntactic, not transitive** — wrapper functions that call I/O helpers show up as `pure`.
 2. **Whole-crate Aeneas extraction hits OOM / external-crate limits** — `anarc-telemetry` OOM'd Aeneas at 71.65s; `threadloom-*` crates pull in `wasm-bindgen`/`web-sys`/`serde_json`.
 3. **Idiomatic stdlib sugar triggers Aeneas axioms or errors** — verbatim `anarc` `png_dimensions` hit `interp/Interp.ml:684` on `bool::then_some` and emitted 4 axioms.
 4. **No `sorrynot lock` subcommand yet** — updating `sorrynot.lock` after human approval currently requires computing the normalized theorem hash manually.
-5. **Non-Rust repos (`checkmate`)** — JS/Node is `tested` level only in v1.
+5. **TS/JS is `model-proven`, not `proven`** — no automated extraction from JS/TS to Lean; proofs depend on hand-written models plus differential tests.

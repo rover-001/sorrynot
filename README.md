@@ -44,15 +44,15 @@ docker run --rm ghcr.io/rover-001/sorrynot demo
 
 Measured on live repos (`anarc`, `threadloom`, `checkmate`) and the 5 Phase 0 spikes. Full table and raw failure logs in [`docs/benchmarks.md`](./docs/benchmarks.md).
 
-| Target | Scan (`pub fn`) | Extraction / Proof | Result |
-|---|---:|---|---|
-| Phase 0 spikes (5 crates) | 13 / 13 pure | 0.36–0.68s extract, **2.93s** warm `lake build` | **5 / 5 proven**, 0 `sorry`, standard axioms only |
-| `anarc` (`crates/`) | 99 / 124 pure (79.8%)* | `anarc-telemetry` whole crate | **OOM (`SIGKILL`) at 71.65s** (has `reqwest`/`rustls`) |
-| `anarc` `png_dimensions` (verbatim, 8 lines) | pure | Aeneas (`interp/Interp.ml:684`) | **FAIL** on `bool::then_some` + 4 stdlib axioms |
-| `threadloom` (8 crates) | 201 / 230 pure (87.4%)* | `wasm-bindgen`/`web-sys` crates | Pure core isolation needed |
-| `checkmate` (JS/Node) | 0 Rust | Out of Rust v1 scope | `tested` level only |
+| Target | Language | Scan (pure-syntactic*) | Verification / Extraction result |
+|---|---|---:|---|
+| Phase 0 spikes (5 crates) | Rust | 13 / 13 | **5 / 5 `proven`**, 0.36–0.68s extract, **2.93s** warm `lake build` |
+| `checkmate` (whole repo) | TS/JS | 146 / 169 (86.4%) | `computeMedian`: **`model-proven`** (0.64s Lean + **10,000/10,000** diff tests in 75.9 ms) |
+| `anarc` (`cloudflare/`) | TS/JS | 80 / 167 (47.9%) | Flags `async` handlers, `Date.now`, `console.*` |
+| `anarc` (`crates/`) | Rust | 99 / 124 (79.8%) | `anarc-telemetry`: **OOM at 71.65s**; `png_dimensions`: **FAIL** (`interp/Interp.ml:684` + 4 axioms) |
+| `threadloom` (8 crates) | Rust | 201 / 230 (87.4%) | `wasm-bindgen`/`web-sys`/`serde_json` deps require pure-core isolation |
 
-\* `sorrynot scan` is currently syntactic per-function (not transitive across callees).
+**Total scanned across live repos: 690 functions** (354 Rust, 336 TS/JS). \* `sorrynot scan` is currently syntactic per-function (not transitive across callees).
 
 ## Repository layout
 

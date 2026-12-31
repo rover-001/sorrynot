@@ -191,6 +191,137 @@ impl LanguageAdapter for RustAdapter {
     }
 }
 
+/// TypeScript / JavaScript language adapter supporting `model-proven` scanning.
+#[derive(Debug, Default, Clone)]
+pub struct TypeScriptAdapter;
+
+impl TypeScriptAdapter {
+    pub fn new() -> Self {
+        Self
+    }
+
+    fn is_ts_js(path: &Path) -> bool {
+        matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("ts" | "tsx" | "js" | "mjs" | "cjs")
+        )
+    }
+
+    /// Scan a single TS/JS source string for exported functions and classify purity.
+    pub fn scan_source(file: &Path, source: &str) -> Vec<ScannedFunction> {
+        let fn_re = Regex::new(
+            r"(?m)^[ \t]*export\s+(?:default\s+)?(async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(\([^)]*\)(?:\s*:[^{;]*)?)",
+        )
+        .expect("valid regex");
+
+        let impure_patterns: &[(&str, &str)] = &[
+            ("fs.", "uses node fs"),
+            ("node:fs", "uses node:fs"),
+            ("child_process", "uses child_process"),
+            ("execSync", "runs subprocess (execSync)"),
+            ("spawn(", "runs subprocess (spawn)"),
+            ("fetch(", "performs network I/O (fetch)"),
+            ("process.env", "reads process.env"),
+            ("process.exit", "terminates process"),
+            ("process.stdout", "writes stdout"),
+            ("process.stderr", "writes stderr"),
+            ("console.", "performs console I/O"),
+            ("Date.now", "reads wall-clock time"),
+            ("Math.random", "uses non-deterministic Math.random"),
+        ];
+
+        let mut results = Vec::new();
+        for cap in fn_re.captures_iter(source) {
+            let full = cap.get(0).expect("group 0");
+            let is_async = cap.get(1).is_some();
+            let name = cap.get(2).expect("group 2").as_str().to_string();
+            let rest_sig = cap.get(3).map_or("", |m| m.as_str()).trim();
+            let line = source[..full.start()].bytes().filter(|&b| b == b'\n').count() + 1;
+
+            let body = extract_fn_body(&source[full.end()..]).unwrap_or("");
+            let mut reasons = Vec::new();
+            if is_async {
+                reasons.push("marked async function".to_string());
+            }
+
+            let combined = strip_line_comments(&format!("{rest_sig}\n{body}"));
+            for (needle, reason) in impure_patterns {
+                if combined.contains(needle) && !reasons.iter().any(|r| r == reason) {
+                    reasons.push((*reason).to_string());
+                }
+            }
+
+            let prefix = if is_async { "export async function" } else { "export function" };
+            let signature = format!("{prefix} {name}{rest_sig}")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+
+            results.push(ScannedFunction {
+                name,
+                file: file.to_path_buf(),
+                line,
+                pure: reasons.is_empty(),
+                reasons,
+                signature,
+            });
+        }
+
+        results
+    }
+}
+
+impl LanguageAdapter for TypeScriptAdapter {
+    fn name(&self) -> &str {
+        "typescript"
+    }
+
+    fn level(&self) -> VerificationLevel {
+        VerificationLevel::ModelProven
+    }
+
+    fn scan_pure_functions(&self, path: &Path) -> Result<Vec<ScannedFunction>, LangError> {
+        let mut out = Vec::new();
+        if path.is_file() {
+            if Self::is_ts_js(path) {
+                let src = std::fs::read_to_string(path).map_err(|source| LangError::Io {
+                    path: path.to_path_buf(),
+                    source,
+                })?;
+                out.extend(Self::scan_source(path, &src));
+            }
+            return Ok(out);
+        }
+
+        for entry in WalkDir::new(path)
+            .into_iter()
+            .filter_entry(|e| {
+                let name = e.file_name().to_str().unwrap_or("");
+                !matches!(name, "node_modules" | "dist" | "target" | ".git" | ".lake")
+            })
+            .filter_map(Result::ok)
+        {
+            let p = entry.path();
+            if p.is_file() && Self::is_ts_js(p) {
+                let src = std::fs::read_to_string(p).map_err(|source| LangError::Io {
+                    path: p.to_path_buf(),
+                    source,
+                })?;
+                out.extend(Self::scan_source(p, &src));
+            }
+        }
+        out.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+        Ok(out)
+    }
+
+    fn extract(&self, _source_dir: &Path, _dest_dir: &Path) -> Result<ExtractOutput, LangError> {
+        Err(LangError::Unsupported(
+            "TypeScript/JS uses `model-proven` (hand-written Lean model + differential tests)"
+                .to_string(),
+        ))
+    }
+}
+
 fn extract_fn_body(after_sig: &str) -> Option<&str> {
     let brace_start = after_sig.find('{')?;
     let semi = after_sig.find(';');
@@ -300,5 +431,30 @@ pub fn lock_it(m: &std::sync::Mutex<u32>) -> u32 {
             serde_json::to_string(&VerificationLevel::ModelProven).unwrap(),
             "\"model-proven\""
         );
+    }
+
+    #[test]
+    fn classifies_pure_and_impure_ts_functions() {
+        let src = r#"
+export function computeMedian(numbers: number[]): number | null {
+    if (numbers.length === 0) return null;
+    const s = [...numbers].sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+export async function loadData(url: string) {
+    return await fetch(url);
+}
+
+export function logMsg(msg: string) {
+    console.log(msg);
+}
+"#;
+        let funcs = TypeScriptAdapter::scan_source(Path::new("stats.ts"), src);
+        assert_eq!(funcs.len(), 3);
+        assert!(funcs[0].pure, "computeMedian should be pure");
+        assert!(!funcs[1].pure, "loadData should be impure");
+        assert!(!funcs[2].pure, "logMsg should be impure");
     }
 }

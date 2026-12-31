@@ -11,7 +11,7 @@ use sorrynot_core::{
 };
 use sorrynot_extract::{extract_crate, toolchain_info, ExtractOptions};
 use sorrynot_gate::{run_gate, run_gate_with_lean_contents, GateOptions};
-use sorrynot_lang::{LanguageAdapter, RustAdapter, VerificationLevel};
+use sorrynot_lang::{LanguageAdapter, RustAdapter, TypeScriptAdapter, VerificationLevel};
 use sorrynot_lean::find_lake;
 
 #[derive(Debug, Parser)]
@@ -269,15 +269,23 @@ fn print_report_text(r: &GateReport) {
 }
 
 fn cmd_scan(path: &Path, json: bool) -> Result<()> {
-    let adapter = RustAdapter::new();
-    let funcs = adapter.scan_pure_functions(path)?;
+    let rust = RustAdapter::new();
+    let ts = TypeScriptAdapter::new();
+    let mut funcs = rust.scan_pure_functions(path)?;
+    let ts_funcs = ts.scan_pure_functions(path)?;
+    let rust_count = funcs.len();
+    let ts_count = ts_funcs.len();
+    funcs.extend(ts_funcs);
     if json {
         println!("{}", serde_json::to_string_pretty(&funcs)?);
         return Ok(());
     }
     let pure_count = funcs.iter().filter(|f| f.pure).count();
     let impure_count = funcs.len() - pure_count;
-    println!("Scanned {} pub fn(s): {pure_count} pure/provable, {impure_count} impure/out-of-scope", funcs.len());
+    println!(
+        "Scanned {} function(s) ({rust_count} Rust, {ts_count} TS/JS): {pure_count} pure/provable, {impure_count} impure/out-of-scope",
+        funcs.len()
+    );
     for f in funcs {
         if f.pure {
             println!("  [pure  ] {}:{} {}", f.file.display(), f.line, f.name);
