@@ -1,0 +1,37 @@
+# sorrynot
+
+> Kernel-checked Lean 4 proofs about existing Rust code, with an anti-cheat gate an AI agent cannot talk its way past.
+
+## Pipeline
+
+`Rust -> Charon -> Aeneas -> Lean 4 model -> theorems -> Lean kernel`
+
+Trusted, not proven: rustc's MIR, Charon, Aeneas and its std models, the Lean kernel, and the user's spec.
+
+## Verification Levels
+
+- `proven`: Rust (supported Aeneas subset). Theorem checked against a model extracted from real code.
+- `model-proven`: TypeScript, Python, Go. Theorem checked against a hand-written Lean model plus differential tests.
+- `tested`: Anything else. Property tests only.
+
+## CLI Commands (planned / v0.1)
+
+- `sorrynot init`: initialize config and spec lock layout
+- `sorrynot scan`: report which functions are pure and provable
+- `sorrynot extract`: run Charon + Aeneas to generate Lean 4 models
+- `sorrynot check --json`: run the 8-check anti-cheat gate (fresh extraction, build, axiom audit, spec lock, vacuity, status level, coverage, mutation)
+- `sorrynot report`: summarize verification status
+- `sorrynot doctor`: verify pinned toolchain (`toolchain.lock`)
+- `sorrynot guide`: print offline agent instructions
+
+## Agent Rules & Skills
+
+- [rules/sorrynot.md](rules/sorrynot.md): single source of truth (8 rules, under 2 KB)
+- [skills/sorrynot/SKILL.md](skills/sorrynot/SKILL.md): end-to-end verification workflow
+- [skills/sorrynot-review/SKILL.md](skills/sorrynot-review/SKILL.md): adversarial spec and gate review
+- [skills/sorrynot/references/aeneas-subset.md](skills/sorrynot/references/aeneas-subset.md): supported Rust subset and Phase 0 notes
+- [skills/sorrynot/references/anti-cheat-gate.md](skills/sorrynot/references/anti-cheat-gate.md): all 8 gate checks and fixes
+- [skills/sorrynot/references/proof-patterns.md](skills/sorrynot/references/proof-patterns.md): Lean 4 tactics for Aeneas models
+- [commands/](commands/): `/prove`, `/check`, `/scan`
+- [README.md](README.md): project overview and status
+- [CONTRIBUTING.md](CONTRIBUTING.md): contributor guide

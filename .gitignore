@@ -1,0 +1,10 @@
+target/
+.lake/
+*.llbc
+*.olean
+*.ilean
+.tools/
+dist/
+plan.md
+.heald/
+AGENTS.md
