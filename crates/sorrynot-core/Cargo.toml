@@ -1,0 +1,16 @@
+[package]
+name = "sorrynot-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sorrynot-lang = { path = "../sorrynot-lang" }
+thiserror.workspace = true
+toml.workspace = true

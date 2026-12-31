@@ -1,0 +1,24 @@
+[package]
+name = "sorrynot-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "sorrynot"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sorrynot-bench = { path = "../sorrynot-bench" }
+sorrynot-build = { path = "../sorrynot-build" }
+sorrynot-core = { path = "../sorrynot-core" }
+sorrynot-extract = { path = "../sorrynot-extract" }
+sorrynot-gate = { path = "../sorrynot-gate" }
+sorrynot-lang = { path = "../sorrynot-lang" }
+sorrynot-lean = { path = "../sorrynot-lean" }

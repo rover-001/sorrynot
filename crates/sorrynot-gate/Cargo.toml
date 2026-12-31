@@ -1,0 +1,15 @@
+[package]
+name = "sorrynot-gate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sorrynot-core = { path = "../sorrynot-core" }
+sorrynot-lang = { path = "../sorrynot-lang" }
+sorrynot-lean = { path = "../sorrynot-lean" }
+thiserror.workspace = true

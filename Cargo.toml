@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sorrynot-cli",
+    "crates/sorrynot-core",
+    "crates/sorrynot-extract",
+    "crates/sorrynot-lean",
+    "crates/sorrynot-gate",
+    "crates/sorrynot-lang",
+    "crates/sorrynot-bench",
+    "crates/sorrynot-build",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/rover-001/sorrynot"
+authors = ["rover-001"]
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.8"
+regex = "1"
+walkdir = "2"
+thiserror = "1"
+chrono = { version = "0.4", features = ["serde"] }
