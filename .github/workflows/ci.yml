@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Rust workspace & CLI smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-11-25
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Build release CLI
+        run: cargo build --release --bin sorrynot
+
+      - name: Smoke test demo, doctor, and bench manifest
+        run: |
+          ./target/release/sorrynot demo
+          ./target/release/sorrynot doctor
+          ./target/release/sorrynot bench benchmarks/tasks.json
+          ./target/release/sorrynot build-dist
+
+      - name: Enforce rules/sorrynot.md < 2 KB budget
+        run: |
+          bytes=$(wc -c < rules/sorrynot.md)
+          echo "rules/sorrynot.md = ${bytes} bytes"
+          test "$bytes" -lt 2048

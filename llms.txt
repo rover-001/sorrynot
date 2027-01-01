@@ -1,6 +1,6 @@
 # sorrynot
 
-> Kernel-checked Lean 4 proofs about existing Rust code, with an anti-cheat gate an AI agent cannot talk its way past.
+> Kernel-checked Lean 4 proofs for Rust written by AI coding agents, with an anti-cheat gate the agent cannot talk its way past.
 
 ## Pipeline
 
@@ -8,21 +8,31 @@
 
 Trusted, not proven: rustc's MIR, Charon, Aeneas and its std models, the Lean kernel, and the user's spec.
 
+## Results (v0.2.0)
+
+- **59 Lean 4 theorems `proven`** across 51+ Rust functions (Phase 0 spikes + `suite-45` + isolated `anarc-png-dimensions-pure`), 0 `sorry`, standard axioms only (`[propext, Classical.choice, Quot.sound]`).
+- **TS/JS `model-proven`:** `checkmate/benchmarks/stats.mjs::computeMedian` (0.64s Lean + 10,000/10,000 diff tests in 75.9 ms).
+- **1,774 functions scanned** across 9 live repositories with transitive call-graph purity analysis (`anarc`, `threadloom`, `checkmate`, `stella`, `heald`, `mapple`, `slopes`, `watcher`, `sorrynot/crates`): **870 pure (49.0%)**.
+
 ## Verification Levels
 
 - `proven`: Rust (supported Aeneas subset). Theorem checked against a model extracted from real code.
-- `model-proven`: TypeScript, Python, Go. Theorem checked against a hand-written Lean model plus differential tests.
+- `model-proven`: TypeScript / JS (Python, Go planned). Theorem checked against a hand-written Lean model plus differential tests.
 - `tested`: Anything else. Property tests only.
 
-## CLI Commands (planned / v0.1)
+## CLI Commands
 
-- `sorrynot init`: initialize config and spec lock layout
-- `sorrynot scan`: report which functions are pure and provable
-- `sorrynot extract`: run Charon + Aeneas to generate Lean 4 models
-- `sorrynot check --json`: run the 8-check anti-cheat gate (fresh extraction, build, axiom audit, spec lock, vacuity, status level, coverage, mutation)
-- `sorrynot report`: summarize verification status
-- `sorrynot doctor`: verify pinned toolchain (`toolchain.lock`)
+- `sorrynot init`: initialize `sorrynot.toml` and `sorrynot.lock`
+- `sorrynot scan <path>`: report pure/provable vs impure functions (transitive call-graph propagation)
+- `sorrynot extract <crate> --dest <dir>`: run Charon + Aeneas to generate Lean 4 models (canonicalizes relative `--dest`)
+- `sorrynot lock`: compute and write normalized theorem, precondition, source, and model SHA-256 hashes to `sorrynot.lock`
+- `sorrynot check`: run the 8-check anti-cheat gate (`--lean-dir`, `--mutate`, `--no-extract`, `--skip-build`, `--changed`, `--json`)
+- `sorrynot report`: emit a markdown gate report
+- `sorrynot doctor`: verify installed toolchain (`rustc`, `cargo`, `charon`, `aeneas`, `lean`, `lake`, `elan`, `docker`)
+- `sorrynot demo`: self-contained check running the Lean 4 kernel on a valid proof and catching a planted `sorry`
 - `sorrynot guide`: print offline agent instructions
+- `sorrynot bench <manifest>`: load and summarize benchmark manifests and results
+- `sorrynot build-dist`: generate `dist/` agent bundles
 
 ## Agent Rules & Skills
 
@@ -33,5 +43,6 @@ Trusted, not proven: rustc's MIR, Charon, Aeneas and its std models, the Lean ke
 - [skills/sorrynot/references/anti-cheat-gate.md](skills/sorrynot/references/anti-cheat-gate.md): all 8 gate checks and fixes
 - [skills/sorrynot/references/proof-patterns.md](skills/sorrynot/references/proof-patterns.md): Lean 4 tactics for Aeneas models
 - [commands/](commands/): `/prove`, `/check`, `/scan`
+- [docs/benchmarks.md](docs/benchmarks.md): raw 9-repo benchmark data and failures
 - [README.md](README.md): project overview and status
 - [CONTRIBUTING.md](CONTRIBUTING.md): contributor guide

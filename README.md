@@ -11,6 +11,8 @@
   <img src="https://img.shields.io/badge/rust-nightly--2026--11--25-orange" alt="Rust" />
   <img src="https://img.shields.io/badge/lean4-v4.38.0--rc2-purple" alt="Lean 4" />
   <img src="https://img.shields.io/badge/theorems_proven-59-10b981" alt="Theorems proven" />
+  <a href="https://github.com/rover-001/sorrynot/actions/workflows/ci.yml"><img src="https://github.com/rover-001/sorrynot/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/rover-001/sorrynot/releases"><img src="https://img.shields.io/github/v/tag/rover-001/sorrynot?label=release" alt="Release" /></a>
 </p>
 
 ## The problem

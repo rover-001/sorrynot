@@ -28,13 +28,25 @@ pub enum Arm {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub id: String,
+    #[serde(alias = "title")]
     pub name: String,
     #[serde(default)]
     pub category: String,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
+    pub split: String,
+    #[serde(default)]
+    pub pilot: bool,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
     pub mutants: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TaskManifest {
+    tasks: Vec<Task>,
 }
 
 /// Single task execution outcome for one benchmark arm.
@@ -71,13 +83,18 @@ pub struct SummaryStats {
     pub max_gate_ms: u64,
 }
 
-/// Load a JSON array of benchmark `Task` entries from `path`.
+/// Load benchmark `Task` entries from `path` (accepts either `{ "tasks": [...] }` or `[...]`).
 pub fn load_tasks(path: &Path) -> Result<Vec<Task>, BenchError> {
     let raw = std::fs::read_to_string(path).map_err(|source| BenchError::Io {
         path: path.display().to_string(),
         source,
     })?;
-    Ok(serde_json::from_str(&raw)?)
+    if raw.trim_start().starts_with('{') {
+        let manifest: TaskManifest = serde_json::from_str(&raw)?;
+        Ok(manifest.tasks)
+    } else {
+        Ok(serde_json::from_str(&raw)?)
+    }
 }
 
 /// Summarize benchmark run results into aggregate metrics.
@@ -128,6 +145,15 @@ pub fn summarize_results(results: &[RunResult]) -> SummaryStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loads_repo_tasks_manifest() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../benchmarks/tasks.json");
+        let tasks = load_tasks(&path).expect("load benchmarks/tasks.json");
+        assert_eq!(tasks.len(), 48);
+        assert_eq!(tasks.iter().filter(|t| t.pilot).count(), 4);
+    }
 
     #[test]
     fn summarizes_results_accurately() {
