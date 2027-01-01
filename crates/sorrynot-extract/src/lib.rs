@@ -138,6 +138,8 @@ pub fn extract_crate(
         path: dest_dir.to_path_buf(),
         source,
     })?;
+    let dest_dir = std::fs::canonicalize(dest_dir).unwrap_or_else(|_| dest_dir.to_path_buf());
+    let dest_dir = dest_dir.as_path();
 
     let name = opts
         .crate_name

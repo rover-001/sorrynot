@@ -1,5 +1,6 @@
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use regex::Regex;
@@ -57,32 +58,41 @@ pub fn find_lake() -> Option<PathBuf> {
     None
 }
 
-/// Run `lake build` in `project_dir` with a timeout in seconds.
-pub fn run_lake_build(project_dir: &Path, timeout_secs: u64) -> Result<LakeBuildOutput, LeanError> {
-    let lake = find_lake().ok_or(LeanError::LakeNotFound)?;
-    let start = Instant::now();
+/// Locate `lean` in `PATH` or `~/.elan/bin/lean`.
+pub fn find_lean() -> Option<PathBuf> {
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join("lean");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let elan_lean = PathBuf::from(home).join(".elan").join("bin").join("lean");
+        if elan_lean.is_file() {
+            return Some(elan_lean);
+        }
+    }
+    None
+}
+
+fn wait_with_timeout(
+    mut child: std::process::Child,
+    ctx_path: &Path,
+    timeout_secs: u64,
+    start: Instant,
+) -> Result<LakeBuildOutput, LeanError> {
     let timeout = Duration::from_secs(timeout_secs);
-
-    let mut child = Command::new(&lake)
-        .arg("build")
-        .current_dir(project_dir)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|source| LeanError::Io {
-            path: lake.clone(),
-            source,
-        })?;
-
     loop {
         if let Some(status) = child.try_wait().map_err(|source| LeanError::Io {
-            path: project_dir.to_path_buf(),
+            path: ctx_path.to_path_buf(),
             source,
         })? {
             let out = child
                 .wait_with_output()
                 .map_err(|source| LeanError::Io {
-                    path: project_dir.to_path_buf(),
+                    path: ctx_path.to_path_buf(),
                     source,
                 })?;
             return Ok(LakeBuildOutput {
@@ -100,6 +110,73 @@ pub fn run_lake_build(project_dir: &Path, timeout_secs: u64) -> Result<LakeBuild
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Run `lake build` in `project_dir` with a timeout in seconds.
+pub fn run_lake_build(project_dir: &Path, timeout_secs: u64) -> Result<LakeBuildOutput, LeanError> {
+    let lake = find_lake().ok_or(LeanError::LakeNotFound)?;
+    let start = Instant::now();
+
+    let child = Command::new(&lake)
+        .arg("build")
+        .current_dir(project_dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|source| LeanError::Io {
+            path: lake.clone(),
+            source,
+        })?;
+
+    wait_with_timeout(child, project_dir, timeout_secs, start)
+}
+
+/// Run `lake env lean --stdin` (when `project_dir` is given) or `lean --stdin` on Lean source text.
+pub fn run_lean_stdin(
+    project_dir: Option<&Path>,
+    code: &str,
+    timeout_secs: u64,
+) -> Result<LakeBuildOutput, LeanError> {
+    let start = Instant::now();
+    let (bin, mut cmd) = if let Some(dir) = project_dir {
+        let lake = find_lake().ok_or(LeanError::LakeNotFound)?;
+        let mut c = Command::new(&lake);
+        c.args(["env", "lean", "--stdin"]).current_dir(dir);
+        (lake, c)
+    } else {
+        let lean = find_lean().ok_or(LeanError::LakeNotFound)?;
+        let mut c = Command::new(&lean);
+        c.arg("--stdin");
+        (lean, c)
+    };
+
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|source| LeanError::Io {
+            path: bin.clone(),
+            source,
+        })?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(code.as_bytes());
+    }
+
+    let ctx = project_dir.unwrap_or(bin.as_path());
+    wait_with_timeout(child, ctx, timeout_secs, start)
+}
+
+/// Run Lean on `code` with `#print axioms <theorem_name>` appended and return the output.
+pub fn run_print_axioms(
+    project_dir: Option<&Path>,
+    code: &str,
+    theorem_name: &str,
+    timeout_secs: u64,
+) -> Result<LakeBuildOutput, LeanError> {
+    let snippet = format!("{code}\n#print axioms {theorem_name}\n");
+    run_lean_stdin(project_dir, &snippet, timeout_secs)
 }
 
 /// Parse Lean `#print axioms <thm>` output into the list of axiom names used.

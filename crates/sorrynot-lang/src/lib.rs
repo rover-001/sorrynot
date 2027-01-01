@@ -74,6 +74,12 @@ impl RustAdapter {
 
     /// Scan a single Rust source string for `pub fn` items and classify purity.
     pub fn scan_source(file: &Path, source: &str) -> Vec<ScannedFunction> {
+        let (mut funcs, bodies) = Self::scan_source_with_bodies(file, source);
+        propagate_transitive_purity(&mut funcs, &bodies);
+        funcs
+    }
+
+    fn scan_source_with_bodies(file: &Path, source: &str) -> (Vec<ScannedFunction>, Vec<String>) {
         let fn_re = Regex::new(
             r"(?m)^[ \t]*pub(?:\s*\([^)]*\))?\s+((?:const\s+|async\s+|unsafe\s+)*)fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*([^{;]*)",
         )
@@ -101,6 +107,7 @@ impl RustAdapter {
         ];
 
         let mut results = Vec::new();
+        let mut bodies = Vec::new();
 
         for cap in fn_re.captures_iter(source) {
             let full = cap.get(0).expect("group 0");
@@ -142,9 +149,10 @@ impl RustAdapter {
                 reasons,
                 signature,
             });
+            bodies.push(strip_line_comments(body));
         }
 
-        results
+        (results, bodies)
     }
 }
 
@@ -159,14 +167,18 @@ impl LanguageAdapter for RustAdapter {
 
     fn scan_pure_functions(&self, path: &Path) -> Result<Vec<ScannedFunction>, LangError> {
         let mut out = Vec::new();
+        let mut bodies = Vec::new();
         if path.is_file() {
             if path.extension().and_then(|e| e.to_str()) == Some("rs") {
                 let src = std::fs::read_to_string(path).map_err(|source| LangError::Io {
                     path: path.to_path_buf(),
                     source,
                 })?;
-                out.extend(Self::scan_source(path, &src));
+                let (f, b) = Self::scan_source_with_bodies(path, &src);
+                out.extend(f);
+                bodies.extend(b);
             }
+            propagate_transitive_purity(&mut out, &bodies);
             return Ok(out);
         }
 
@@ -177,9 +189,12 @@ impl LanguageAdapter for RustAdapter {
                     path: p.to_path_buf(),
                     source,
                 })?;
-                out.extend(Self::scan_source(p, &src));
+                let (f, b) = Self::scan_source_with_bodies(p, &src);
+                out.extend(f);
+                bodies.extend(b);
             }
         }
+        propagate_transitive_purity(&mut out, &bodies);
         out.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
         Ok(out)
     }
@@ -209,6 +224,12 @@ impl TypeScriptAdapter {
 
     /// Scan a single TS/JS source string for exported functions and classify purity.
     pub fn scan_source(file: &Path, source: &str) -> Vec<ScannedFunction> {
+        let (mut funcs, bodies) = Self::scan_source_with_bodies(file, source);
+        propagate_transitive_purity(&mut funcs, &bodies);
+        funcs
+    }
+
+    fn scan_source_with_bodies(file: &Path, source: &str) -> (Vec<ScannedFunction>, Vec<String>) {
         let fn_re = Regex::new(
             r"(?m)^[ \t]*export\s+(?:default\s+)?(async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(\([^)]*\)(?:\s*:[^{;]*)?)",
         )
@@ -231,6 +252,7 @@ impl TypeScriptAdapter {
         ];
 
         let mut results = Vec::new();
+        let mut bodies = Vec::new();
         for cap in fn_re.captures_iter(source) {
             let full = cap.get(0).expect("group 0");
             let is_async = cap.get(1).is_some();
@@ -265,9 +287,10 @@ impl TypeScriptAdapter {
                 reasons,
                 signature,
             });
+            bodies.push(strip_line_comments(body));
         }
 
-        results
+        (results, bodies)
     }
 }
 
@@ -282,14 +305,18 @@ impl LanguageAdapter for TypeScriptAdapter {
 
     fn scan_pure_functions(&self, path: &Path) -> Result<Vec<ScannedFunction>, LangError> {
         let mut out = Vec::new();
+        let mut bodies = Vec::new();
         if path.is_file() {
             if Self::is_ts_js(path) {
                 let src = std::fs::read_to_string(path).map_err(|source| LangError::Io {
                     path: path.to_path_buf(),
                     source,
                 })?;
-                out.extend(Self::scan_source(path, &src));
+                let (f, b) = Self::scan_source_with_bodies(path, &src);
+                out.extend(f);
+                bodies.extend(b);
             }
+            propagate_transitive_purity(&mut out, &bodies);
             return Ok(out);
         }
 
@@ -307,9 +334,12 @@ impl LanguageAdapter for TypeScriptAdapter {
                     path: p.to_path_buf(),
                     source,
                 })?;
-                out.extend(Self::scan_source(p, &src));
+                let (f, b) = Self::scan_source_with_bodies(p, &src);
+                out.extend(f);
+                bodies.extend(b);
             }
         }
+        propagate_transitive_purity(&mut out, &bodies);
         out.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
         Ok(out)
     }
@@ -355,6 +385,41 @@ fn strip_line_comments(input: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Propagate impurity transitively across callers within the scanned function set.
+fn propagate_transitive_purity(funcs: &mut [ScannedFunction], bodies: &[String]) {
+    let call_re = Regex::new(r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(").expect("valid regex");
+    let mut impure_names: std::collections::HashSet<String> = funcs
+        .iter()
+        .filter(|f| !f.pure)
+        .map(|f| f.name.clone())
+        .collect();
+
+    loop {
+        let mut changed = false;
+        for (func, body) in funcs.iter_mut().zip(bodies.iter()) {
+            if !func.pure {
+                continue;
+            }
+            for cap in call_re.captures_iter(body) {
+                let callee = cap.get(1).expect("group 1").as_str();
+                if callee != func.name && impure_names.contains(callee) {
+                    let reason = format!("calls impure function `{callee}`");
+                    if !func.reasons.iter().any(|r| r == &reason) {
+                        func.reasons.push(reason);
+                    }
+                    func.pure = false;
+                    impure_names.insert(func.name.clone());
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
 }
 
 fn contains_token(haystack: &str, needle: &str) -> bool {
@@ -431,6 +496,34 @@ pub fn lock_it(m: &std::sync::Mutex<u32>) -> u32 {
             serde_json::to_string(&VerificationLevel::ModelProven).unwrap(),
             "\"model-proven\""
         );
+    }
+
+    #[test]
+    fn propagates_impurity_transitively_through_wrappers() {
+        let src = r#"
+pub fn helper_io() {
+    println!("hi");
+}
+
+pub fn thin_wrapper() {
+    helper_io();
+}
+
+pub fn outer_wrapper() {
+    thin_wrapper();
+}
+
+pub fn pure_add(a: u64, b: u64) -> u64 {
+    a + b
+}
+"#;
+        let funcs = RustAdapter::scan_source(Path::new("lib.rs"), src);
+        assert!(!funcs[0].pure);
+        assert!(!funcs[1].pure, "thin_wrapper should be tainted by helper_io");
+        assert!(funcs[1].reasons.iter().any(|r| r.contains("helper_io")));
+        assert!(!funcs[2].pure, "outer_wrapper should be tainted by thin_wrapper");
+        assert!(funcs[2].reasons.iter().any(|r| r.contains("thin_wrapper")));
+        assert!(funcs[3].pure, "pure_add should stay pure");
     }
 
     #[test]

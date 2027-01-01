@@ -209,10 +209,33 @@ fn inflated_status_level_is_rejected() {
     let opts = GateOptions {
         skip_build: true,
         claimed_level: Some(VerificationLevel::Proven),
-        verified_level: VerificationLevel::ModelProven,
+        verified_level: Some(VerificationLevel::ModelProven),
         ..GateOptions::default()
     };
     let report = run_gate_with_lean_contents(&config, &lock, &target, source, model, proof, &opts);
     assert!(!report.passed);
     assert_eq!(check_result(&report, "status_level"), CheckResult::Failed);
+}
+
+#[test]
+fn print_axioms_disallowed_axiom_is_rejected() {
+    let (config, lock, target, source, model, proof) = fixture();
+    let opts = GateOptions {
+        skip_build: true,
+        print_axioms_output: Some(
+            "'checked_avg_spec' depends on axioms: [propext, sorryAx]\n".to_string(),
+        ),
+        ..GateOptions::default()
+    };
+    let report = run_gate_with_lean_contents(&config, &lock, &target, source, model, proof, &opts);
+    assert!(!report.passed);
+    assert_eq!(check_result(&report, "axiom_audit"), CheckResult::Failed);
+}
+
+#[test]
+fn generate_mutants_flips_operators() {
+    let model = "def checked_avg (a b : Nat) : Nat := a / 2 + b / 2\n";
+    let mutants = sorrynot_gate::generate_lean_mutants(model);
+    assert!(!mutants.is_empty(), "expected at least one mutant");
+    assert!(mutants.iter().any(|(_, m)| m.contains(" - ")));
 }

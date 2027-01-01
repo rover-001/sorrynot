@@ -6,8 +6,9 @@ use sorrynot_core::{
 };
 use sorrynot_lang::VerificationLevel;
 use sorrynot_lean::{
-    audit_lean_source, extract_theorem_statement, has_vacuity_witness, parse_print_axioms,
-    run_lake_build, theorem_has_preconditions, LeanError,
+    audit_lean_source, extract_theorem_statement, find_lake, has_vacuity_witness,
+    parse_print_axioms, run_lake_build, run_lean_stdin, run_print_axioms,
+    theorem_has_preconditions, LeanError,
 };
 use thiserror::Error;
 
@@ -34,10 +35,13 @@ pub struct GateOptions {
     pub print_axioms_output: Option<String>,
     /// Run optional mutation check.
     pub mutate: bool,
+    /// Skip live Charon + Aeneas re-extraction during `fresh_extraction` (hash check only).
+    pub no_extract: bool,
     /// Claimed verification level override (defaults to `target.level`).
     pub claimed_level: Option<VerificationLevel>,
     /// Actual verified level supported by the toolchain/adapter.
-    pub verified_level: VerificationLevel,
+    /// When `None`, derived from checks actually executed (never silently defaulted to `Proven`).
+    pub verified_level: Option<VerificationLevel>,
 }
 
 impl Default for GateOptions {
@@ -48,10 +52,68 @@ impl Default for GateOptions {
             build_timeout_secs: 120,
             print_axioms_output: None,
             mutate: false,
+            no_extract: false,
             claimed_level: None,
-            verified_level: VerificationLevel::Proven,
+            verified_level: None,
         }
     }
+}
+
+/// Generate a small set of deterministic Lean model mutants by flipping arithmetic,
+/// comparison, or boolean operators on non-comment, non-import definition lines.
+pub fn generate_lean_mutants(model_code: &str) -> Vec<(String, String)> {
+    let swaps: &[(&str, &str)] = &[
+        (" + ", " - "),
+        (" - ", " + "),
+        (" >= ", " > "),
+        (" <= ", " < "),
+        (" > ", " >= "),
+        (" < ", " <= "),
+        (" == ", " != "),
+        (" && ", " || "),
+        (" || ", " && "),
+        (" / 2", " / 3"),
+        (" * 2", " * 3"),
+    ];
+    let mut mutants = Vec::new();
+    let lines: Vec<&str> = model_code.lines().collect();
+
+    for (idx, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty()
+            || trimmed.starts_with("--")
+            || trimmed.starts_with("import ")
+            || trimmed.starts_with("open ")
+            || trimmed.starts_with("namespace ")
+            || trimmed.starts_with("end ")
+        {
+            continue;
+        }
+        // Only mutate definition/expression lines (skip pure type signatures ending in Type/Prop).
+        if trimmed.starts_with("theorem ") || trimmed.starts_with("lemma ") {
+            continue;
+        }
+        for (from, to) in swaps {
+            if let Some(pos) = line.find(from) {
+                let mut mutated_line = String::with_capacity(line.len() + to.len());
+                mutated_line.push_str(&line[..pos]);
+                mutated_line.push_str(to);
+                mutated_line.push_str(&line[pos + from.len()..]);
+
+                let mut new_lines = lines.clone();
+                new_lines[idx] = &mutated_line;
+                mutants.push((
+                    format!("line {}: `{}` -> `{}`", idx + 1, from.trim(), to.trim()),
+                    new_lines.join("\n"),
+                ));
+                if mutants.len() >= 5 {
+                    return mutants;
+                }
+                break;
+            }
+        }
+    }
+    mutants
 }
 
 /// Pure, in-memory gate runner covering all 8 checks from `plan.md`.
@@ -119,10 +181,12 @@ pub fn run_gate_with_lean_contents(
     } else {
         GateCheck::skipped("build", "no lean project directory specified")
     };
+    let build_did_pass = build_check.result == CheckResult::Passed;
     checks.push(build_check);
 
-    // 3. Axiom audit (static source audit + `#print axioms` output)
+    // 3. Axiom audit (static source audit + real `#print axioms` output)
     let mut axiom_errors = Vec::new();
+    let mut axioms_verified_by_kernel = false;
     for finding in audit_lean_source(model_code, &config.allowed_axioms) {
         axiom_errors.push(format!("model line {}: {}", finding.line, finding.message));
     }
@@ -130,14 +194,68 @@ pub fn run_gate_with_lean_contents(
         axiom_errors.push(format!("proof line {}: {}", finding.line, finding.message));
     }
     if let Some(ref pa_out) = opts.print_axioms_output {
+        axioms_verified_by_kernel = true;
         for ax in parse_print_axioms(pa_out) {
             if !config.allowed_axioms.iter().any(|a| a == &ax) {
                 axiom_errors.push(format!("`#print axioms` reported disallowed axiom `{ax}`"));
             }
         }
+    } else if build_did_pass && opts.lean_project_dir.is_some() {
+        let combined = if proof_code.contains("import ") || proof_code == model_code {
+            proof_code.to_string()
+        } else {
+            format!("{model_code}\n{proof_code}")
+        };
+        let qualified_thm = if !target.theorem_name.contains('.') {
+            proof_code
+                .lines()
+                .find_map(|l| l.trim_start().strip_prefix("namespace "))
+                .map(|ns| format!("{}.{}", ns.trim(), target.theorem_name))
+                .unwrap_or_else(|| target.theorem_name.clone())
+        } else {
+            target.theorem_name.clone()
+        };
+        match run_print_axioms(
+            opts.lean_project_dir.as_deref(),
+            &combined,
+            &qualified_thm,
+            opts.build_timeout_secs.min(60),
+        ) {
+            Ok(out) => {
+                let text = format!("{}\n{}", out.stdout, out.stderr);
+                let reported = parse_print_axioms(&text);
+                if reported.is_empty() && !out.success {
+                    axiom_errors.push(format!(
+                        "`#print axioms {}` failed: {}",
+                        target.theorem_name,
+                        text.trim()
+                    ));
+                } else {
+                    axioms_verified_by_kernel = true;
+                    for ax in reported {
+                        if !config.allowed_axioms.iter().any(|a| a == &ax) {
+                            axiom_errors.push(format!(
+                                "`#print axioms` reported disallowed axiom `{ax}`"
+                            ));
+                        }
+                    }
+                }
+            }
+            Err(LeanError::LakeNotFound) => {}
+            Err(e) => {
+                axiom_errors.push(format!("`#print axioms` error: {e}"));
+            }
+        }
     }
     let axiom_check = if axiom_errors.is_empty() {
-        GateCheck::passed("axiom_audit", "no forbidden tokens or disallowed axioms")
+        if axioms_verified_by_kernel {
+            GateCheck::passed(
+                "axiom_audit",
+                "no forbidden tokens; `#print axioms` matched allowlist",
+            )
+        } else {
+            GateCheck::passed("axiom_audit", "no forbidden tokens (static source audit)")
+        }
     } else {
         GateCheck::failed("axiom_audit", axiom_errors.join("; "))
     };
@@ -213,18 +331,36 @@ pub fn run_gate_with_lean_contents(
 
     // 6. Status level (claimed level cannot exceed verified level)
     let claimed = opts.claimed_level.unwrap_or(target.level);
-    let level_check = if claimed > opts.verified_level {
+    let build_passed = checks
+        .iter()
+        .any(|c| c.name == "build" && c.result == CheckResult::Passed);
+    let build_skipped = checks
+        .iter()
+        .any(|c| c.name == "build" && c.result == CheckResult::Skipped);
+    let prior_failed = checks.iter().any(|c| c.result == CheckResult::Failed);
+
+    let effective_verified = match opts.verified_level {
+        Some(explicit) => explicit,
+        None if build_passed && !prior_failed => target.level,
+        None if build_skipped && !prior_failed => target.level,
+        None => VerificationLevel::Tested,
+    };
+    let level_check = if claimed > effective_verified {
         GateCheck::failed(
             "status_level",
             format!(
-                "inflated status level: claimed `{claimed}` exceeds verified `{}`",
-                opts.verified_level
+                "inflated status level: claimed `{claimed}` exceeds verified `{effective_verified}`"
             ),
+        )
+    } else if build_skipped && opts.verified_level.is_none() {
+        GateCheck::passed(
+            "status_level",
+            format!("claimed `{claimed}` downgraded to `tested, not proven` while build skipped"),
         )
     } else {
         GateCheck::passed(
             "status_level",
-            format!("claimed `{claimed}` within verified `{}`", opts.verified_level),
+            format!("claimed `{claimed}` within verified `{effective_verified}`"),
         )
     };
     checks.push(level_check);
@@ -243,21 +379,54 @@ pub fn run_gate_with_lean_contents(
     };
     checks.push(coverage_check);
 
-    // 8. Mutation (optional `--mutate` runner)
-    let mutation_check = if opts.mutate {
-        GateCheck::skipped(
-            "mutation",
-            "mutation harness requires live Lean/Charon rebuild",
-        )
-    } else {
+    // 8. Mutation (`--mutate` runs Lean kernel against mutated model copies)
+    let mutation_check = if !opts.mutate {
         GateCheck::skipped("mutation", "not requested (pass --mutate to enable)")
+    } else if opts.skip_build {
+        GateCheck::skipped("mutation", "skipped because --skip-build is set")
+    } else if find_lake().is_none() {
+        GateCheck::skipped("mutation", "lake not installed; mutation check skipped")
+    } else if opts.lean_project_dir.is_none() {
+        GateCheck::skipped("mutation", "no --lean-dir specified for mutation check")
+    } else {
+        let mutants = generate_lean_mutants(model_code);
+        if mutants.is_empty() {
+            GateCheck::skipped("mutation", "no mutable operators found in Lean model")
+        } else {
+            let mut killed = 0usize;
+            let mut survived = Vec::new();
+            for (desc, mutated_model) in &mutants {
+                let snippet = format!("{mutated_model}\n{proof_code}\n");
+                match run_lean_stdin(
+                    opts.lean_project_dir.as_deref(),
+                    &snippet,
+                    opts.build_timeout_secs.min(30),
+                ) {
+                    Ok(out) if !out.success => killed += 1,
+                    Ok(_) => survived.push(desc.clone()),
+                    Err(e) => survived.push(format!("{desc} (error: {e})")),
+                }
+            }
+            if survived.is_empty() {
+                GateCheck::passed(
+                    "mutation",
+                    format!("{killed}/{} mutant(s) killed by Lean proof", mutants.len()),
+                )
+            } else {
+                GateCheck::failed(
+                    "mutation",
+                    format!(
+                        "{killed}/{} mutant(s) killed; survived: {}",
+                        mutants.len(),
+                        survived.join(", ")
+                    ),
+                )
+            }
+        }
     };
     checks.push(mutation_check);
 
     let any_failed = checks.iter().any(|c| c.result == CheckResult::Failed);
-    let build_skipped = checks
-        .iter()
-        .any(|c| c.name == "build" && c.result == CheckResult::Skipped);
 
     let status = if any_failed {
         let reasons = checks

@@ -12,7 +12,9 @@ use sorrynot_core::{
 use sorrynot_extract::{extract_crate, toolchain_info, ExtractOptions};
 use sorrynot_gate::{run_gate, run_gate_with_lean_contents, GateOptions};
 use sorrynot_lang::{LanguageAdapter, RustAdapter, TypeScriptAdapter, VerificationLevel};
-use sorrynot_lean::find_lake;
+use sorrynot_lean::{
+    extract_theorem_statement, find_lake, parse_print_axioms, run_print_axioms,
+};
 
 #[derive(Debug, Parser)]
 #[command(name = "sorrynot", version, about = "Formal proof gate for Rust-to-Lean verification")]
@@ -49,9 +51,21 @@ enum Commands {
         #[arg(long)]
         skip_build: bool,
         #[arg(long)]
+        no_extract: bool,
+        #[arg(long)]
         mutate: bool,
         #[arg(long)]
         lean_dir: Option<PathBuf>,
+    },
+    /// Compute and write approved normalized theorem/source/model hashes to sorrynot.lock.
+    Lock {
+        #[arg(long, default_value = "sorrynot.toml")]
+        config: PathBuf,
+        #[arg(long, default_value = "sorrynot.lock")]
+        lock: PathBuf,
+        /// Lock only the named target function (defaults to all targets in config).
+        #[arg(long)]
+        target: Option<String>,
     },
     /// Print a human-readable markdown/text report from gate results.
     Report {
@@ -103,9 +117,15 @@ fn main() -> Result<()> {
             json,
             changed,
             skip_build,
+            no_extract,
             mutate,
             lean_dir,
-        } => cmd_check(&config, &lock, json, changed, skip_build, mutate, lean_dir),
+        } => cmd_check(&config, &lock, json, changed, skip_build, no_extract, mutate, lean_dir),
+        Commands::Lock {
+            config,
+            lock,
+            target,
+        } => cmd_lock(&config, &lock, target.as_deref()),
         Commands::Report {
             config,
             lock,
@@ -148,11 +168,86 @@ fn cmd_extract(crate_dir: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
+fn cmd_lock(config_path: &Path, lock_path: &Path, only_target: Option<&str>) -> Result<()> {
+    let base_dir = config_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let config = Config::load(config_path)
+        .with_context(|| format!("failed to load config {}", config_path.display()))?;
+    let mut lock = if lock_path.exists() {
+        SpecLock::load(lock_path)?
+    } else {
+        SpecLock::new()
+    };
+
+    let mut locked_count = 0usize;
+    for target in &config.targets {
+        if let Some(name) = only_target {
+            if target.function != name {
+                continue;
+            }
+        }
+        let src_path = base_dir.join(&target.source_file);
+        let model_path = base_dir.join(&target.lean_model);
+        let proof_path = base_dir.join(&target.lean_proof);
+
+        let src = std::fs::read_to_string(&src_path)
+            .with_context(|| format!("failed to read source {}", src_path.display()))?;
+        let model = std::fs::read_to_string(&model_path)
+            .with_context(|| format!("failed to read model {}", model_path.display()))?;
+        let proof = std::fs::read_to_string(&proof_path)
+            .with_context(|| format!("failed to read proof {}", proof_path.display()))?;
+
+        let stmt = extract_theorem_statement(&proof, &target.theorem_name)
+            .or_else(|| extract_theorem_statement(&model, &target.theorem_name))
+            .with_context(|| {
+                format!(
+                    "theorem `{}` not found in {} or {}",
+                    target.theorem_name,
+                    proof_path.display(),
+                    model_path.display()
+                )
+            })?;
+
+        let entry = LockedTarget {
+            theorem_hash: sha256_str(&normalize_lean_theorem(&stmt)),
+            precondition_hash: target
+                .precondition
+                .as_deref()
+                .map(|p| sha256_str(&normalize_lean_theorem(p))),
+            source_hash: sha256_str(&src),
+            model_hash: Some(sha256_str(&model)),
+        };
+        println!(
+            "Locked `{}` (`{}`): theorem={} source={} model={}",
+            target.function,
+            target.theorem_name,
+            &entry.theorem_hash[..12],
+            &entry.source_hash[..12],
+            &entry.model_hash.as_deref().unwrap_or("")[..12],
+        );
+        lock.targets.insert(target.function.clone(), entry);
+        locked_count += 1;
+    }
+
+    if let Some(name) = only_target {
+        if locked_count == 0 {
+            anyhow::bail!("target `{name}` not found in {}", config_path.display());
+        }
+    }
+
+    lock.save(lock_path)?;
+    println!("Wrote {} target(s) to {}", locked_count, lock_path.display());
+    Ok(())
+}
+
 fn run_configured_gates(
     config_path: &Path,
     lock_path: &Path,
     changed: bool,
     skip_build: bool,
+    no_extract: bool,
     mutate: bool,
     lean_dir: Option<PathBuf>,
 ) -> Result<Vec<GateReport>> {
@@ -171,6 +266,7 @@ fn run_configured_gates(
 
     let opts = GateOptions {
         skip_build,
+        no_extract,
         lean_project_dir: lean_dir,
         mutate,
         ..GateOptions::default()
@@ -210,10 +306,11 @@ fn cmd_check(
     json: bool,
     changed: bool,
     skip_build: bool,
+    no_extract: bool,
     mutate: bool,
     lean_dir: Option<PathBuf>,
 ) -> Result<()> {
-    let reports = run_configured_gates(config, lock, changed, skip_build, mutate, lean_dir)?;
+    let reports = run_configured_gates(config, lock, changed, skip_build, no_extract, mutate, lean_dir)?;
     let all_passed = reports.iter().all(|r| r.passed);
 
     if json {
@@ -239,7 +336,7 @@ fn cmd_report(
     skip_build: bool,
     lean_dir: Option<PathBuf>,
 ) -> Result<()> {
-    let reports = run_configured_gates(config, lock, false, skip_build, false, lean_dir)?;
+    let reports = run_configured_gates(config, lock, false, skip_build, true, false, lean_dir)?;
     println!("# sorrynot Gate Report\n");
     for r in &reports {
         println!("## `{}` (`{}`)\n", r.target, r.theorem);
@@ -394,12 +491,18 @@ fn cmd_guide() -> Result<()> {
 4. Extract Rust crate to Lean via Charon + Aeneas:
    sorrynot extract <crate-dir> --dest proofs/generated
 
-5. Run the 8-check verification gate:
+5. Lock approved theorem/source/model hashes:
+   sorrynot lock
+
+6. Run the 8-check verification gate:
+   sorrynot check --lean-dir <lean> # full lake build + #print axioms
+   sorrynot check --mutate          # kill model mutants with Lean kernel
    sorrynot check --skip-build      # offline static/spec checks
+   sorrynot check --no-extract      # skip live Charon+Aeneas re-extraction
    sorrynot check --json            # machine-readable JSON output
    sorrynot check --changed         # skip unchanged targets via cache.json
 
-6. Run the self-contained demo:
+7. Run the self-contained demo:
    sorrynot demo"
     );
     Ok(())
@@ -441,16 +544,65 @@ fn cmd_demo() -> Result<()> {
 
     let opts = GateOptions {
         skip_build: true,
+        no_extract: true,
         ..GateOptions::default()
     };
 
-    println!("=== Demo 1: Valid proof ===");
-    let good = run_gate_with_lean_contents(&config, &lock, &target, source, model, valid_proof, &opts);
-    print_report_text(&good);
+    if find_lake().is_some() {
+        println!("=== Demo 1: Valid proof (Lean 4 kernel + gate) ===");
+        let good_src = format!("{model}\n{valid_proof}");
+        let lean_good = run_print_axioms(None, &good_src, "id_nat_spec", 30)?;
+        let good_out = format!("{}\n{}", lean_good.stdout, lean_good.stderr);
+        println!(
+            "  [lean] exit={} axioms={:?}",
+            if lean_good.success { "0" } else { "nonzero" },
+            parse_print_axioms(&good_out)
+        );
+        let good_opts = GateOptions {
+            print_axioms_output: Some(good_out),
+            ..opts.clone()
+        };
+        let good = run_gate_with_lean_contents(
+            &config,
+            &lock,
+            &target,
+            source,
+            model,
+            valid_proof,
+            &good_opts,
+        );
+        print_report_text(&good);
 
-    println!("\n=== Demo 2: Planted `sorry` cheat ===");
-    let bad = run_gate_with_lean_contents(&config, &lock, &target, source, model, cheat_proof, &opts);
-    print_report_text(&bad);
+        println!("\n=== Demo 2: Planted `sorry` cheat (Lean 4 kernel + gate) ===");
+        let cheat_src = format!("{model}\n{cheat_proof}");
+        let lean_bad = run_print_axioms(None, &cheat_src, "id_nat_spec", 30)?;
+        let bad_out = format!("{}\n{}", lean_bad.stdout, lean_bad.stderr);
+        println!("  [lean] axioms={:?}", parse_print_axioms(&bad_out));
+        let bad_opts = GateOptions {
+            print_axioms_output: Some(bad_out),
+            ..opts
+        };
+        let bad = run_gate_with_lean_contents(
+            &config,
+            &lock,
+            &target,
+            source,
+            model,
+            cheat_proof,
+            &bad_opts,
+        );
+        print_report_text(&bad);
+    } else {
+        println!("=== Demo 1: Valid proof (offline static gate; install lake for kernel run) ===");
+        let good =
+            run_gate_with_lean_contents(&config, &lock, &target, source, model, valid_proof, &opts);
+        print_report_text(&good);
+
+        println!("\n=== Demo 2: Planted `sorry` cheat (offline static gate) ===");
+        let bad =
+            run_gate_with_lean_contents(&config, &lock, &target, source, model, cheat_proof, &opts);
+        print_report_text(&bad);
+    }
 
     Ok(())
 }

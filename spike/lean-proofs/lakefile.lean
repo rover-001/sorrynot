@@ -37,5 +37,10 @@ lean_lib «Suite45Model» where
   roots := #[`«Suite-45»]
 
 @[default_target]
+lean_lib «PngDimensionsModel» where
+  srcDir := "../../benchmarks/real-projects/anarc-png-dimensions-pure/lean"
+  roots := #[`«Anarc-png-dimensions-pure»]
+
+@[default_target]
 lean_lib «Spike» where
-  roots := #[`Spike.CheckedAverage, `Spike.BinarySearch, `Spike.Varint, `Spike.RingBuffer, `Spike.TokenBucket, `Spike.Suite45]
+  roots := #[`Spike.CheckedAverage, `Spike.BinarySearch, `Spike.Varint, `Spike.RingBuffer, `Spike.TokenBucket, `Spike.Suite45, `Spike.PngDimensions]

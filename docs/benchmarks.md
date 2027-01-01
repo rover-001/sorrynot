@@ -1,10 +1,10 @@
 # Real-World Benchmarks & Honest Results
 
-Measured on **2026-12-31** on Linux x86_64 with the pinned toolchain (`toolchain.lock`: Rust `nightly-2026-11-25`, Charon `nightly-2026.12.15`, Aeneas `nightly-2026.12.31-f06cd91`, Lean `v4.38.0-rc2`).
+Measured on **2026-12-31 – 2027-01-01** on Linux x86_64 with the pinned toolchain (`toolchain.lock`: Rust `nightly-2026-11-25`, Charon `nightly-2026.12.15`, Aeneas `nightly-2026.12.31-f06cd91`, Lean `v4.38.0-rc2`).
 
 No synthetic pass rates. These are raw measurements from live repositories.
 
-## 1. Pure Rust verification suite — **50 / 50 proven** (57 theorems)
+## 1. Pure Rust verification suite — **51+ functions, 59 theorems `proven`**
 
 Extracted via Charon + Aeneas and verified with `leanprover/lean4:v4.38.0-rc2` (`spike/lean-proofs/`): **0 `sorry`, 0 `admit`, 0 `axiom`, 0 `native_decide`**, standard axioms only (`[propext, Classical.choice, Quot.sound]`).
 
@@ -16,14 +16,14 @@ Extracted via Charon + Aeneas and verified with `leanprover/lean4:v4.38.0-rc2` (
 | `ring-buffer` | 1 (4 ops) | 0.41s | 4 | 1.30s | `[propext, Classical.choice, Quot.sound]` |
 | `token-bucket` | 1 | 0.48s* | 1 | 0.95s | `[propext, Classical.choice, Quot.sound]` |
 | `suite-45` (arithmetic, ranges, bitwise, rate limiting, slices/loops) | 45 | **0.94s** | **46** | **1.70s** | 0 forbidden tokens; standard axioms only |
-| **Total** | **50+** | — | **57** | **2.81s warm `lake build`** (3,690 jobs) | **0 `sorry` / 0 custom axioms** |
+| `anarc-png-dimensions-pure` (isolated real-world parser) | 1 | <1.0s | **2** | **1.15s** warm `lake build` | `[propext, Classical.choice, Quot.sound]` |
+| **Total** | **51+** | — | **59** | **1.15s–2.81s warm `lake build`** (3,658–3,690 jobs) | **0 `sorry` / 0 custom axioms** |
 
 \* Initial extraction of `token-bucket` emitted `axiom core.num.U64.saturating_mul`. Replaced with `checked_mul` + `match` to eliminate the axiom.
 Note: Lean also caught a real spec bug in `quota_consume_spec` (`used > limit` with `cost == 0` returns `Some(used)` where `used ≤ limit` is false; tightened to `used' ≤ max limit used`).
 
-- **`sorrynot extract spike/checked-average`:** **0.68s**
-- **`sorrynot extract spike/suite-45`:** **0.94s** (519 lines of pure Lean 4, 0 axioms)
-- **`sorrynot check --json` (with real `lake build`):** **1.10s–1.95s**
+- **`sorrynot lock` + `sorrynot check --lean-dir spike/lean-proofs` on `anarc-png-dimensions-pure`:** `[PASS] proven`, warm `lake build` in **1.15s**, live `#print axioms` verified `[propext, Classical.choice, Quot.sound]`.
+- **`sorrynot demo`:** invokes the real Lean 4 kernel (`exit=0, axioms=[]` on valid proof; `axioms=["sorryAx"]` and `[FAIL]` on planted `sorry`).
 
 ## 2. TypeScript / JavaScript live proof (`model-proven`)
 
@@ -33,38 +33,54 @@ Note: Lean also caught a real spec bug in `quota_consume_spec` (`used > limit` w
 
 `model-proven` means Lean checked theorems about a hand-written model (`computeMedian2` over `Int`, exact `2 * median` without floats) and differential property tests confirmed agreement with the real JS function. It is strictly weaker than `proven` (no automated extraction from JS/TS).
 
-## 3. Live project scan benchmarks (`sorrynot scan`)
+## 3. Live project scan benchmarks (`sorrynot scan`) — transitive purity
 
-`sorrynot scan` supports both Rust (`RustAdapter`) and TypeScript/JavaScript (`TypeScriptAdapter`). It is a fast syntactic per-function classifier (not yet transitive call-graph purity analysis).
+`sorrynot scan` now performs **fixed-point transitive call-graph purity propagation** across both `RustAdapter` and `TypeScriptAdapter`, eliminating false positives on thin wrappers that call impure helpers (e.g., `anarc` `resolve` → `resolve_socket` → `std::env`).
 
-| Project | Crate / path | Language | Functions | Pure-syntactic | Impure | Notes |
-|---|---|---|---:|---:|---:|---|
-| **anarc** | `crates/` (`anarc-agent-client`, `anarc-telemetry`) | Rust | 124 | 99 (79.8%) | 25 | Flags `std::process`, `std::env`, `std::thread`, `std::fs`, `std::io`, `f32`, `Mutex`, `println!`/`eprintln!`. |
-| **anarc** | `cloudflare/` | TS/JS | 167 | 80 (47.9%) | 87 | Flags `async` route handlers, `Date.now`, `console.*`. |
-| **threadloom** | `crates/distaff` | Rust | 22 | 10 (45.5%) | 12 | CLI/build tooling |
-| **threadloom** | `crates/threadloom-core` | Rust | 57 | 51 (89.5%) | 6 | Depends on `serde`, `serde_json`, `wasm-bindgen`, `web-sys` |
-| **threadloom** | `crates/threadloom-scheduler` | Rust | 7 | 5 (71.4%) | 2 | Depends on `threadloom-core`, `loom` |
-| **threadloom** | `crates/threadloom-dom` | Rust | 20 | 20 (100.0%) | 0 | Depends on `wasm-bindgen`, `js-sys`, `reqwasm`, `web-sys` |
-| **threadloom** | `crates/threadloom-server` | Rust | 12 | 8 (66.7%) | 4 | Server I/O |
-| **threadloom** | `crates/threadloom-mcp` | Rust | 10 | 6 (60.0%) | 4 | MCP bridge |
-| **threadloom** | `crates/threadloom-ui` | Rust | 96 | 95 (99.0%) | 1 | UI layer |
-| **threadloom** | `crates/threadloom` | Rust | 6 | 6 (100.0%) | 0 | Top-level crate |
-| **threadloom total** | 8 crates | Rust | **230** | **201 (87.4%)** | **29** | |
-| **checkmate** | `rover-001/checkmate` (whole repo) | TS/JS | **169** | **146 (86.4%)** | **23** | `computeMedian` verified as `model-proven` above. |
+### Before vs After (syntactic → transitive)
 
-**Total scanned across live repos: 690 functions** (354 Rust, 336 TS/JS).
+| Project | Language | Functions | Old syntactic pure | **New transitive pure** | Hidden impure wrappers caught |
+|---|---|---:|---:|---:|---:|
+| `anarc/crates` | Rust | 124 | 99 (79.8%) | **66 (53.2%)** | **33** |
+| `threadloom/crates` | Rust | 246 (was 230) | 201 (87.4%) | **81 (32.9%)** | **~120+** |
+| `anarc/cloudflare` | TS/JS | 167 | 80 (47.9%) | **80 (47.9%)** | 0 (`async` already flagged) |
+| `checkmate` | TS/JS | 169 | 146 (86.4%) | **146 (86.4%)** | 0 |
 
-## 4. Real-world Rust extraction attempts (raw failures included)
+### Full live sweep across 9 repositories (**1,774 functions**)
 
-| Target | Result | Time | Exact failure / finding |
+| Project | Language | Total | Pure (transitive) | Impure | Pure % |
+|---|---|---:|---:|---:|---:|
+| `anarc/crates` | Rust | 124 | 66 | 58 | 53.2% |
+| `anarc/cloudflare` | TS/JS | 167 | 80 | 87 | 47.9% |
+| `threadloom/crates` | Rust | 246 | 81 | 165 | 32.9% |
+| `checkmate` | TS/JS | 169 | 146 | 23 | 86.4% |
+| `stella` | Rust | 499 | 268 | 231 | 53.7% |
+| `heald` | Rust | 196 | 82 | 114 | 41.8% |
+| `mapple` | Rust | 249 | 89 | 160 | 35.7% |
+| `slopes` | Rust | 62 | 28 | 34 | 45.2% |
+| `watcher` | TS/JS | 8 | 3 | 5 | 37.5% |
+| `sorrynot/crates` (dogfood) | Rust | 54 | 27 | 27 | 50.0% |
+| **Total** | **10 targets / 9 repos** | **1,774** | **870** | **904** | **49.0%** |
+
+- **Rust total:** 1,430 functions, **641 pure (44.8%)**
+- **TS/JS total:** 344 functions, **229 pure (66.6%)**
+
+*Caveat:* transitive propagation is name-based rather than type-resolved, so common method names (`new`, `len`, `path`) can occasionally over-taint unrelated pure methods in large multi-crate workspaces.
+
+## 4. Real-world Rust extraction attempts (raw failures + isolated success)
+
+| Target | Result | Time | Exact finding |
 |---|---|---:|---|
-| `anarc/crates/anarc-telemetry` (whole crate, w/ `reqwest` + `rustls` + `uuid` + `serde_json`) | **FAIL (OOM)** | 71.65s | Charon succeeded; `aeneas -backend lean` hit `SIGKILL` (signal 9). Whole crates with heavy I/O deps cannot be extracted as-is — pure logic must be isolated first. |
+| `anarc/crates/anarc-telemetry` (whole crate, w/ `reqwest` + `rustls` + `uuid` + `serde_json`) | **FAIL (OOM)** | 71.65s | Charon succeeded; `aeneas -backend lean` hit `SIGKILL` (signal 9). |
+| `anarc/crates/anarc-agent-client` (whole crate) | **TIMEOUT** | >20s | Exceeded 20s extraction budget due to external dependency graph. |
+| `slopes` (whole crate) | **TIMEOUT** | >20s | Exceeded 20s extraction budget. |
+| `sorrynot/crates/sorrynot-core` (whole crate) | **TIMEOUT** | >20s | Exceeded 20s extraction budget (`serde`, `toml`, `sha2`). |
 | `anarc` verbatim `png_dimensions` (8 lines, `benchmarks/real-projects/anarc-png-dimensions/`) | **FAIL (Aeneas)** | 0.58s | `[Error] Could not match the contexts` (`interp/Interp.ml:684`) on `bool::then_some`. Partial output also emitted 4 unmodeled stdlib axioms: `core.bool.Bool.then_some`, `core.option.Option.Insts.CoreOpsTry_traitTry.branch`, `core.result.Result.ok`, `core.slice.Slice.starts_with`. |
+| `anarc-png-dimensions-pure` (isolated rewrite, `benchmarks/real-projects/anarc-png-dimensions-pure/`) | **PASS (`proven`)** | **1.15s** warm build | Rewrote `starts_with` / `?` / `then_some` into explicit indexing & branches. **0 axioms, 2 theorems proven** (`png_dimensions_short_none`, `png_dimensions_spec`). |
 
-## 5. Known gaps exposed by testing on live repos
+## 5. Key takeaways
 
-1. **`sorrynot scan` is syntactic, not transitive** — wrapper functions that call I/O helpers show up as `pure`.
-2. **Whole-crate Aeneas extraction hits OOM / external-crate limits** — `anarc-telemetry` OOM'd Aeneas at 71.65s; `threadloom-*` crates pull in `wasm-bindgen`/`web-sys`/`serde_json`.
-3. **Idiomatic stdlib sugar triggers Aeneas axioms or errors** — verbatim `anarc` `png_dimensions` hit `interp/Interp.ml:684` on `bool::then_some` and emitted 4 axioms.
-4. **No `sorrynot lock` subcommand yet** — updating `sorrynot.lock` after human approval currently requires computing the normalized theorem hash manually.
-5. **TS/JS is `model-proven`, not `proven`** — no automated extraction from JS/TS to Lean; proofs depend on hand-written models plus differential tests.
+1. **Transitive scanning matters:** syntactic per-function scanning overestimated purity on `threadloom` (87.4% → 32.9%) and `anarc/crates` (79.8% → 53.2%).
+2. **Isolate pure cores before extraction:** every whole crate with external dependencies timed out (>20s) or OOM'd (71.65s), while isolated pure modules extract in **<1s**.
+3. **Idiomatic stdlib sugar can trigger Aeneas limits:** rewriting `png_dimensions` without `bool::then_some` / `?` turned a hard Aeneas failure into a kernel-checked **`proven`** theorem with zero custom axioms.
+4. **TS/JS is `model-proven`, not `proven`:** no automated extraction from JS/TS to Lean; proofs depend on hand-written models plus differential tests.

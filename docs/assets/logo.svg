@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="sorrynot logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="55%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="check" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded square badge -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)" stroke="#334155" stroke-width="2"/>
+  <!-- Outer verification shield -->
+  <path d="M64 18 L100 32 V61 C100 84.5 84.2 103.8 64 111 C43.8 103.8 28 84.5 28 61 V32 Z"
+        fill="none" stroke="url(#shield)" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Inner subtle shield tint -->
+  <path d="M64 25 L93 36.5 V60.5 C93 80.2 80 96.4 64 102.8 C48 96.4 35 80.2 35 60.5 V36.5 Z"
+        fill="#1e1b4b" fill-opacity="0.55"/>
+  <!-- Bold kernel checkmark -->
+  <path d="M46 65 L58.5 77.5 L84 49"
+        fill="none" stroke="url(#check)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Red strike dot at top-right indicating `sorry` blocked -->
+  <circle cx="96" cy="30" r="10" fill="#0f172a"/>
+  <circle cx="96" cy="30" r="7.5" fill="#ef4444"/>
+  <line x1="92.5" y1="26.5" x2="99.5" y2="33.5" stroke="#fef2f2" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
